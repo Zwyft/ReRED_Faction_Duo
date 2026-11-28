@@ -109,6 +109,7 @@ uint32_t rr_d3d_object(void);
 int rr_gl_load(void);
 /* config.c */
 int rr_config_int(const char *key, int def);
+int rr_config_bind(const char *key, char *out, size_t n);   /* pad button for a game key, 0: none */
 /* d3d8_resource.c */
 void rr_resources_init(void);
 int  rr_texture_format_supported(uint32_t usage, uint32_t rtype, uint32_t fmt);
@@ -116,6 +117,7 @@ rr_texture *rr_texture_of(uint32_t obj);
 rr_buffer  *rr_buffer_of(uint32_t obj);
 rr_surface *rr_surface_of(uint32_t obj);
 void rr_texture_bind(rr_texture *t, int unit);
+void rr_texture_unbind_gl(uint32_t gl);
 uint32_t rr_buffer_gl(rr_buffer *b, uint32_t target);  /* upload pending bytes, return GL name */
 /* d3d8_draw.c */
 void rr_draw_init(void);

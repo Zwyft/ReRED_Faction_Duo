@@ -17,6 +17,14 @@
 #include <fcntl.h>
 #include <sys/syscall.h>
 #include <sys/uio.h>
+/* Android has no <execinfo.h> before API 33: the report names the modules
+ * from /proc/self/maps instead of unwinding. */
+#if defined(__ANDROID__) && __ANDROID_API__ < 33
+#define RR_HAVE_BACKTRACE 0
+#else
+#define RR_HAVE_BACKTRACE 1
+#include <execinfo.h>
+#endif
 #include "recomp_types.h"
 static pid_t g_main_tid;
 
@@ -59,7 +67,9 @@ static void where(const char *what, uintptr_t a) {
 }
 
 extern const char *g_cur_import;
-extern char __executable_start;
+#ifndef __ANDROID__
+extern char __executable_start;      /* the linker script's symbol; bionic has none */
+#endif
 #ifndef ICALL_TRACE_SIZE
 #define ICALL_TRACE_SIZE 64
 #endif
@@ -74,7 +84,11 @@ static void on_fatal(int sig, siginfo_t *si, void *ctx) {
 #elif defined(__x86_64__)
     pc = (uintptr_t)uc->uc_mcontext.gregs[REG_RIP];
 #endif
-    uintptr_t exe = (uintptr_t)&__executable_start, addr = (uintptr_t)si->si_addr;
+    uintptr_t exe = 0;
+#ifndef __ANDROID__
+    exe = (uintptr_t)&__executable_start;
+#endif
+    uintptr_t addr = (uintptr_t)si->si_addr;
     fprintf(stderr, "\n=== CRASH: signal %d (%s), fault address %p", sig, strsignal(sig), (void *)addr);
     if (si->si_code <= 0) fprintf(stderr, " (sent by a process: not a memory fault)");
     if (addr >= (uintptr_t)g_mem_base && addr - (uintptr_t)g_mem_base < (1ull << 32))
@@ -98,8 +112,12 @@ static void on_fatal(int sig, siginfo_t *si, void *ctx) {
     fprintf(stderr, "  (indirect-call trail not recorded: build with ICALL_TRACE=1)");
 #endif
     fprintf(stderr, "\n  native backtrace:\n");
+#if RR_HAVE_BACKTRACE
     void *bt[48]; int nb = backtrace(bt, 48);
     for (int i = 0; i < nb; i++) where("  at", (uintptr_t)bt[i]);
+#else
+    fprintf(stderr, "  (unavailable below Android API 33: see /proc/self/maps above)\n");
+#endif
     fflush(stderr);
     signal(sig, SIG_DFL);
     raise(sig);
@@ -107,7 +125,9 @@ static void on_fatal(int sig, siginfo_t *si, void *ctx) {
 
 void rr_crash_install(void) {
     g_main_tid = (pid_t)syscall(SYS_gettid);
+#if RR_HAVE_BACKTRACE
     { void *warm[2]; backtrace(warm, 2); }   /* load the unwinder now, not inside the handler */
+#endif
     static char altstack[64 * 1024];
     stack_t ss = { .ss_sp = altstack, .ss_size = sizeof altstack, .ss_flags = 0 };
     sigaltstack(&ss, NULL);

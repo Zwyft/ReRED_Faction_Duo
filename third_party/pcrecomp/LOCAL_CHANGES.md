@@ -38,7 +38,12 @@ Every local edit is marked `[rered]` in the source.
   a directory (one the game created with CreateDirectoryA, e.g. RF2's
   `profiles`), so the game can enter it; the read-only game dir lacks it.
 - `recomp32/recomp_types.h`: `RECOMP_ICALL`/`RECOMP_ITAIL` resolve through
-  `RECOMP_RESOLVE`, a one-entry cache per call site (lifted code runs under the
-  machine lock, so the statics are not raced); targets in the shim range
+  `RECOMP_RESOLVE`, a one-entry cache per call site (lifted code runs under
+  the machine lock, so the statics are not raced); targets in the shim range
   (`RECOMP_SHIM_BASE`, = host_lite's `SHIM_BASE`) go straight to the import
   lookup and are never cached, since each lookup re-arms the shim trampoline.
+- `win32hle/guest_mem.c` (Android): the guest's 4 GB at `RECOMP_MEM_BASE` is
+  reserved with `MAP_FIXED` when `MAP_FIXED_NOREPLACE` is not honoured - Android
+  kernels before 4.17 (Android 10 devices commonly run 4.14) treat the flag as
+  a plain address hint and map the block somewhere else, which every `ADDR()`
+  constant would miss.

@@ -11,10 +11,17 @@
  *
  * Controller: on PortMaster, gptokeyb turns the pad into keyboard + mouse
  * events (packaging/rered.gptk), so the game never opens the controller
- * itself (no duplicate input). RERED_PAD=1 enables the built-in table
- * below instead, for desktop testing without gptokeyb: SDL controller
- * inputs to DIK keys / mouse actions. Sticks use a dead zone; the right stick drives
- * mouse motion with an acceleration curve, scaled by RERED_LOOK_SPEED.
+ * itself (no duplicate input). RERED_PAD=1 enables the built-in table below
+ * instead - for desktop testing without gptokeyb, and on Android, where
+ * nothing else turns the pad into keys: SDL controller inputs to DIK keys /
+ * mouse actions, bound from conf/rered.cfg. Sticks use a dead zone; the right
+ * stick drives mouse motion with an acceleration curve, scaled by
+ * RERED_LOOK_SPEED.
+ *
+ * On Android the app's on-screen controls (runtime/touch.c) are a second
+ * controller in the same table: touch.c keeps their buttons and sticks in the
+ * same tokens, and pad_axis/token_down below read whichever source is pushed
+ * further. That is how a phone with no gamepad is playable.
  */
 #include <math.h>
 #include <stdlib.h>
@@ -49,6 +56,8 @@ static uint8_t dik_of(SDL_Scancode s) {
     if (s >= SDL_SCANCODE_F1 && s <= SDL_SCANCODE_F10) return (uint8_t)(0x3B + (s - SDL_SCANCODE_F1));
     switch (s) {
     case SDL_SCANCODE_ESCAPE: return 0x01; case SDL_SCANCODE_MINUS: return 0x0C; case SDL_SCANCODE_EQUALS: return 0x0D;
+    /* Android's back button reaches the game's own menu (Esc), like Start */
+    case SDL_SCANCODE_AC_BACK: return 0x01;
     case SDL_SCANCODE_BACKSPACE: return 0x0E; case SDL_SCANCODE_TAB: return 0x0F; case SDL_SCANCODE_LEFTBRACKET: return 0x1A;
     case SDL_SCANCODE_RIGHTBRACKET: return 0x1B; case SDL_SCANCODE_RETURN: return 0x1C; case SDL_SCANCODE_LCTRL: return 0x1D;
     case SDL_SCANCODE_SEMICOLON: return 0x27; case SDL_SCANCODE_APOSTROPHE: return 0x28; case SDL_SCANCODE_GRAVE: return 0x29;
@@ -105,55 +114,125 @@ static void set_key(uint8_t *arr, uint8_t dik, int down) {
 }
 
 /* ---- controller mapping ----
- * Defaults target the game's stock keyboard layout; docs/CONTROLS.md lists
- * them. Kinds: KEY = hold a DIK key; MB = mouse button; AXIS_KEY = an axis
- * direction past the dead zone holds a key. */
-enum { M_KEY, M_MB, M_AXIS_NEG, M_AXIS_POS };
-typedef struct { int kind; int src; uint8_t dik; int mb; } pad_map;
-#define BTN(b, k)    { M_KEY, SDL_CONTROLLER_BUTTON_##b, k, -1 }
-#define BTNMB(b, m)  { M_MB, SDL_CONTROLLER_BUTTON_##b, 0, m }
-#define AXN(a, k)    { M_AXIS_NEG, SDL_CONTROLLER_AXIS_##a, k, -1 }
-#define AXP(a, k)    { M_AXIS_POS, SDL_CONTROLLER_AXIS_##a, k, -1 }
-static pad_map k_pad_map[] = {
-    AXN(LEFTY, 0xC8), AXP(LEFTY, 0xD0), AXN(LEFTX, 0xCB), AXP(LEFTX, 0xCD),   /* move / drive: arrows */
-    BTN(DPAD_UP, 0xC8), BTN(DPAD_DOWN, 0xD0), BTN(DPAD_LEFT, 0xCB), BTN(DPAD_RIGHT, 0xCD),
-    BTN(A, 0x1C),            /* A: enter / action */
-    BTN(B, 0x39),            /* B: space (jump / handbrake) */
-    BTN(X, 0x13),            /* X: R (reload) */
-    BTN(Y, 0x12),            /* Y: E (enter / exit car, use) */
-    BTN(START, 0x01),        /* Start: Esc (pause menu) */
-    BTN(BACK, 0x0F),         /* Select: Tab (map) */
-    BTN(LEFTSHOULDER, 0x10), /* LB: Q (previous weapon / look left) */
-    BTN(RIGHTSHOULDER, 0x11),/* RB: W? reserved; remapped in config */
-    BTN(LEFTSTICK, 0x2A),    /* L3: shift (walk / run toggle) */
-    BTN(RIGHTSTICK, 0x1D),   /* R3: ctrl (crouch) */
-    AXP(TRIGGERLEFT, 0x00),  /* LT: right mouse (aim) - see mouse handling below */
-    AXP(TRIGGERRIGHT, 0x00), /* RT: left mouse (fire) */
-};
-#define NMAP (sizeof k_pad_map / sizeof *k_pad_map)
+ * The pad is a keyboard and a mouse: on handheld Linux gptokeyb does that
+ * (packaging/rered.gptk), so the game itself never opens the controller;
+ * Android has no gptokeyb, so the same table is applied here, in-process,
+ * with the same defaults and the same "# bind <key> <button>" overrides the
+ * launcher writes to conf/rered.cfg (rr_config_bind). Kinds: hold a DIK key,
+ * a mouse button, or one wheel step per press (next weapon). The sticks are
+ * fixed: left = WASD, right = mouse. */
+enum { BK_KEY, BK_MOUSE, BK_WHEEL };
+typedef struct { const char *key, *def; int kind; uint8_t dik; int mb; int src, was; } pad_action;
 
-static int g_pad_keys;   /* RERED_PAD=1: the built-in key/mouse table below */
+/* src: a SDL_CONTROLLER_BUTTON_*, 100 + a SDL_CONTROLLER_AXIS_* trigger, or
+ * -1 unbound */
+static pad_action g_act[] = {
+    { "mouse_left",  "r2",    BK_MOUSE, 0,    0, -1, 0 },   /* fire */
+    { "mouse_right", "l2",    BK_MOUSE, 0,    1, -1, 0 },   /* alt fire / zoom */
+    { "space",       "a",     BK_KEY,   0x39, 0, -1, 0 },   /* jump */
+    { "e",           "b",     BK_KEY,   0x12, 0, -1, 0 },   /* use */
+    { "r",           "x",     BK_KEY,   0x13, 0, -1, 0 },   /* reload */
+    { "pause",       "y",     BK_WHEEL, 0,    0, -1, 0 },   /* next weapon */
+    { "'",           "l1",    BK_KEY,   0x28, 0, -1, 0 },
+    { "g",           "r1",    BK_KEY,   0x22, 0, -1, 0 },   /* grenade */
+    { "leftshift",   "l3",    BK_KEY,   0x2A, 0, -1, 0 },
+    { "c",           "r3",    BK_KEY,   0x2E, 0, -1, 0 },   /* crouch */
+    { "n",           "up",    BK_KEY,   0x31, 0, -1, 0 },
+    { "n",           "right", BK_KEY,   0x31, 0, -1, 0 },   /* rered.gptk sends N for both */
+    { "esc",         "start", BK_KEY,   0x01, 0, -1, 0 },   /* menu */
+    { "tab",         "back",  BK_KEY,   0x0F, 0, -1, 0 },   /* objectives */
+};
+#define NACT (int)(sizeof g_act / sizeof *g_act)
+
+static int token_of(const char *name) {
+    static const struct { const char *name; int token; } k_names[] = {
+        { "a", SDL_CONTROLLER_BUTTON_A }, { "b", SDL_CONTROLLER_BUTTON_B },
+        { "x", SDL_CONTROLLER_BUTTON_X }, { "y", SDL_CONTROLLER_BUTTON_Y },
+        { "back", SDL_CONTROLLER_BUTTON_BACK }, { "guide", SDL_CONTROLLER_BUTTON_GUIDE },
+        { "start", SDL_CONTROLLER_BUTTON_START },
+        { "l3", SDL_CONTROLLER_BUTTON_LEFTSTICK }, { "r3", SDL_CONTROLLER_BUTTON_RIGHTSTICK },
+        { "l1", SDL_CONTROLLER_BUTTON_LEFTSHOULDER }, { "r1", SDL_CONTROLLER_BUTTON_RIGHTSHOULDER },
+        { "up", SDL_CONTROLLER_BUTTON_DPAD_UP }, { "down", SDL_CONTROLLER_BUTTON_DPAD_DOWN },
+        { "left", SDL_CONTROLLER_BUTTON_DPAD_LEFT }, { "right", SDL_CONTROLLER_BUTTON_DPAD_RIGHT },
+        { "l2", 100 + SDL_CONTROLLER_AXIS_TRIGGERLEFT }, { "r2", 100 + SDL_CONTROLLER_AXIS_TRIGGERRIGHT },
+    };
+    if (!name || !*name) return -1;
+    for (size_t i = 0; i < sizeof k_names / sizeof *k_names; i++)
+        if (!strcmp(name, k_names[i].name)) return k_names[i].token;
+    return -1;
+}
+static void pad_bind_load(void) {
+    for (int i = 0; i < NACT; i++) {
+        char b[24];
+        const char *name = rr_config_bind(g_act[i].key, b, sizeof b) ? b : g_act[i].def;
+        g_act[i].src = token_of(name);
+    }
+}
+#ifdef __ANDROID__
+/* runtime/touch.c: the on-screen controls as a virtual controller */
+int rr_touch_button(int token);
+int rr_touch_axis(int axis);
+int rr_touch_on(void);
+#endif
+
+/* An axis from the gamepad, or from the on-screen stick where that is pushed
+ * further; 0 when neither is there. */
+static int pad_axis(int a) {
+    int v = g_pad ? SDL_GameControllerGetAxis(g_pad, (SDL_GameControllerAxis)a) : 0;
+#ifdef __ANDROID__
+    int t = rr_touch_axis(a);
+    if (abs(t) > abs(v)) v = t;
+#endif
+    return v;
+}
+
+static int token_down(int t) {
+    if (t < 0) return 0;
+#ifdef __ANDROID__
+    if (rr_touch_button(t)) return 1;
+#endif
+    if (!g_pad) return 0;
+    if (t >= 100) return pad_axis(t - 100) > 12000;
+    return SDL_GameControllerGetButton(g_pad, (SDL_GameControllerButton)t);
+}
+
+static int g_pad_keys;   /* RERED_PAD: the pad drives keys and mouse through the table above */
 static void pad_update(void) {
-    if (!g_pad || !g_pad_keys) return;
+    if (!g_pad_keys) return;
+    static int ran;                          /* the mapping ran on the last frame */
+    int active = g_pad != NULL;
+#ifdef __ANDROID__
+    if (!active && rr_touch_on()) active = 1;   /* no pad: the screen is held */
+#endif
+    /* One more frame after everything is released, so the keys and mouse
+     * buttons the mapping holds are cleared rather than stuck down. */
+    if (!active && !ran) return;
+    ran = active;
+    static int loaded;
+    if (!loaded) { loaded = 1; pad_bind_load(); }
     const int dz = 9000;
-    uint8_t want[256] = {0};
-    for (size_t i = 0; i < NMAP; i++) {
-        const pad_map *m = &k_pad_map[i];
-        int on = 0;
-        if (m->kind == M_KEY) on = SDL_GameControllerGetButton(g_pad, (SDL_GameControllerButton)m->src);
-        else if (m->kind == M_AXIS_NEG) on = SDL_GameControllerGetAxis(g_pad, (SDL_GameControllerAxis)m->src) < -dz;
-        else if (m->kind == M_AXIS_POS) on = SDL_GameControllerGetAxis(g_pad, (SDL_GameControllerAxis)m->src) > dz;
-        if (on && m->dik) want[m->dik] = 0x80;
+    uint8_t want[256] = {0}, mbtn = 0;
+    int ly = pad_axis(SDL_CONTROLLER_AXIS_LEFTY);
+    int lx = pad_axis(SDL_CONTROLLER_AXIS_LEFTX);
+    if (ly < -dz) want[0x11] = 0x80;      /* W */
+    if (ly >  dz) want[0x1F] = 0x80;      /* S */
+    if (lx < -dz) want[0x1E] = 0x80;      /* A */
+    if (lx >  dz) want[0x20] = 0x80;      /* D */
+    for (int i = 0; i < NACT; i++) {
+        pad_action *a = &g_act[i];
+        int on = token_down(a->src);
+        if (a->kind == BK_KEY) { if (on) want[a->dik] = 0x80; }
+        else if (a->kind == BK_MOUSE) { if (on) mbtn |= (uint8_t)(1u << a->mb); }
+        else if (on && !a->was) g_mouse.wheel += 120;    /* one step per press */
+        a->was = on;
     }
     for (int k = 0; k < 256; k++) if (want[k] != g_kb_pad[k]) set_key(g_kb_pad, (uint8_t)k, want[k] != 0);
-    /* triggers -> mouse buttons; right stick -> mouse motion */
-    int lt = SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 12000;
-    int rt = SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 12000;
-    g_mouse.pad_buttons = (uint8_t)((rt ? 1 : 0) | (lt ? 2 : 0));
+    g_mouse.pad_buttons = mbtn;
+    /* right stick -> mouse motion, accelerated and scaled by RERED_LOOK_SPEED */
     static float speed = -1;
     if (speed < 0) speed = (float)rr_config_int("look_speed", 100) / 100.f;
-    float rx = SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_RIGHTX) / 32767.f;
-    float ry = SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_RIGHTY) / 32767.f;
+    float rx = pad_axis(SDL_CONTROLLER_AXIS_RIGHTX) / 32767.f;
+    float ry = pad_axis(SDL_CONTROLLER_AXIS_RIGHTY) / 32767.f;
     float mag = sqrtf(rx * rx + ry * ry);
     if (mag > 0.18f) {
         float t = (mag - 0.18f) / 0.82f, curve = t * t * 18.f * speed;   /* pixels per poll at full tilt */
@@ -245,7 +324,12 @@ void rr_input_init(void) {
     if (done) return;
     done = 1;
     SDL_InitSubSystem(SDL_INIT_EVENTS);
+#ifdef __ANDROID__
+    /* no gptokeyb: the port's own table is how a pad works at all */
+    g_pad_keys = rr_config_int("pad", 1);
+#else
     g_pad_keys = rr_config_int("pad", 0);
+#endif
     /* RERED_JOY=1 (opt-in): the controller goes to the game as a DirectInput
      * joystick (dinput8.c, Xbox 360 layout), with PortMaster's SDL mapping.
      * Both off: gptokeyb supplies keys and mouse only. */

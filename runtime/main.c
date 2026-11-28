@@ -7,6 +7,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#ifdef __ANDROID__
+/* The Android app is a shared library: SDLActivity resolves SDL_main in
+ * libmain.so and runs it on SDL's thread, so main() is renamed here. */
+#include <SDL2/SDL_main.h>
+#endif
 #include "win32hle.h"
 #include "host.h"
 #include "loader.h"
@@ -31,7 +36,7 @@ void recomp_unresolved(uint32_t va, uint32_t from, const char *kind) {
 }
 void recomp_lift_failed(uint32_t va) { hle_fatal("function 0x%08X failed to lift", va); }
 
-int main(int argc, char **argv) {
+static int rered_run(int argc, char **argv) {
     const char *game = getenv("RERED_GAME_DIR");
     if (!game) game = argc > 1 ? argv[1] : "data";
     int permissive = getenv("RERED_PERMISSIVE") && atoi(getenv("RERED_PERMISSIVE"));
@@ -55,4 +60,15 @@ int main(int argc, char **argv) {
     fprintf(stderr, "[rered] entering rf2.exe at 0x%08X\n", exe->entry);
     uint32_t args[1] = {0};
     return (int)hle_call_guest(exe->entry, 0, args);
+}
+
+int main(int argc, char **argv) {
+#ifdef __ANDROID__
+    rr_android_init();        /* no console: diagnostics go to log.txt */
+#endif
+    int rc = rered_run(argc, argv);
+#ifdef __ANDROID__
+    rr_android_exit(rc);      /* the shell reports this after the run */
+#endif
+    return rc;
 }

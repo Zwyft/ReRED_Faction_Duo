@@ -106,6 +106,17 @@ static void mem_init_once(void) {
                    | MAP_FIXED_NOREPLACE
 #endif
                    , -1, 0);
+#ifdef __ANDROID__
+    /* [rered] Android kernels before 4.17 (Android 10 devices often run 4.14)
+     * do not know MAP_FIXED_NOREPLACE: the mapping becomes an ordinary
+     * free-address hint, so it lands anywhere and every ADDR() constant would
+     * miss it. Ask for the fixed address instead - the guest's 4 GB is free in
+     * an app's 48-bit address space, or the boot fails as it must. */
+    if (p != want) {
+        if (p != MAP_FAILED) munmap(p, SPAN);
+        p = mmap(want, SPAN, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0);
+    }
+#endif
     if (p != want) hle_fatal("cannot reserve the guest's 4 GB at %p (RECOMP_MEM_BASE): the range is in use", want);
 #else
     void *p = mmap(NULL, SPAN, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);

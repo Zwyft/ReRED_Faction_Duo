@@ -1,0 +1,6 @@
+// ReRed Faction II for Android. The game itself is a native library
+// (libmain.so, built by "make ARCH=android"); SDL2's SDLActivity runs it.
+plugins {
+    // matches the Gradle wrapper setup_android.sh takes from SDL (8.1.1)
+    id 'com.android.application' version '8.1.4' apply false
+}

@@ -44,6 +44,7 @@ static void v_Reset(void) {                         /* (this, pp*) */
 
 /* --- Present: the default framebuffer is the back buffer --- */
 void rr_present_hook(void);   /* frame pacing / overlay / profiler (frame.c) */
+void rr_apply_write_masks(void);   /* d3d8_draw.c */
 static void v_Present(void) {                       /* (this, src, dst, hwnd, dirty) */
     rr_present_hook();
     /* bars around the 4:3 picture stay black */
