@@ -81,6 +81,15 @@ PCRECOMP=~/pcrecomp ANDROID_NDK=~/android/ndk ANDROID_HOME=~/android/sdk \
 JAVA_HOME=~/android/jdk scripts/build_android.sh work/setup_red_faction2_2.0.0.6.exe
 ```
 
+Prefer a window to a command? The launcher app runs the same steps with an
+interface - it finds the toolchain, takes the game's installer or folder, shows
+the build log live, and installs to a USB phone and copies the game data with
+adb:
+
+```sh
+python3 tools/android_launcher.py        # http://127.0.0.1:8765
+```
+
 The tutorial - every requirement, the on-screen controls, the run report and
 what to do when a step fails - is `docs/android-build.html` (open it in a
 browser).

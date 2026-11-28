@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReRed Faction II · Android launcher</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="mark">RF2</span>
+      <div>
+        <h1>Red Faction II</h1>
+        <p>Android build launcher</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="pill" id="envPill"><i class="dot"></i> checking tools…</span>
+      <button class="btn ghost" id="recheck" title="Look for the tools again">Re-check</button>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="Sections">
+    <div class="tabs-inner" role="tablist">
+      <button class="tab" role="tab" id="t-setup" aria-controls="p-setup" aria-selected="true">Setup</button>
+      <button class="tab" role="tab" id="t-build" aria-controls="p-build" aria-selected="false">Build</button>
+      <button class="tab" role="tab" id="t-install" aria-controls="p-install" aria-selected="false">Install</button>
+      <button class="tab" role="tab" id="t-guide" aria-controls="p-guide" aria-selected="false">Guide</button>
+    </div>
+  </nav>
+
+  <main>
+    <!-- SETUP -->
+    <section class="panel" id="p-setup" role="tabpanel" aria-labelledby="t-setup">
+      <div class="card">
+        <div class="head">
+          <div class="tile">🧰</div>
+          <div>
+            <h2>Your toolchain</h2>
+            <p class="sub">Found automatically where it usually lives — point any of them somewhere else if needed. Everything is remembered on this machine only.</p>
+          </div>
+        </div>
+        <div class="tools" id="tools">
+          <label class="tool" data-key="ndk">
+            <span class="tool-head"><i class="dot"></i><b>Android NDK</b><em>cross compiler</em></span>
+            <input id="f-ndk" spellcheck="false" placeholder="~/android/ndk">
+          </label>
+          <label class="tool" data-key="sdk">
+            <span class="tool-head"><i class="dot"></i><b>Android SDK</b><em>platform 34 · build-tools 34.0.0</em></span>
+            <input id="f-sdk" spellcheck="false" placeholder="~/android/sdk">
+          </label>
+          <label class="tool" data-key="jdk">
+            <span class="tool-head"><i class="dot"></i><b>JDK 17</b><em>Gradle's Java</em></span>
+            <input id="f-jdk" spellcheck="false" placeholder="~/android/jdk">
+          </label>
+          <label class="tool" data-key="cmake">
+            <span class="tool-head"><i class="dot"></i><b>CMake</b><em>builds SDL2</em></span>
+            <input id="f-cmake" spellcheck="false" placeholder="cmake">
+          </label>
+          <label class="tool" data-key="pcrecomp">
+            <span class="tool-head"><i class="dot"></i><b>PCRecomp</b><em>translates rf2.exe to C</em></span>
+            <input id="f-pcrecomp" spellcheck="false" placeholder="~/pcrecomp">
+          </label>
+          <div class="tool" data-key="adb">
+            <span class="tool-head"><i class="dot"></i><b>adb</b><em>installs and copies data</em></span>
+            <input id="f-adb" spellcheck="false" readonly placeholder="not found">
+          </div>
+        </div>
+        <p class="hint" id="setupHint">Also needed: python3 with <code>capstone</code> and <code>pefile</code>, and <code>innoextract</code> for the GOG installer.</p>
+      </div>
+
+      <div class="grid">
+        <div class="mini"><span class="mini-k">translated code</span><b id="mini-gen">—</b><p>build/gen</p></div>
+        <div class="mini"><span class="mini-k">SDL &amp; FFmpeg</span><b id="mini-deps">—</b><p>build/android-deps</p></div>
+        <div class="mini"><span class="mini-k">Gradle wrapper</span><b id="mini-gradle">—</b><p>android/gradlew</p></div>
+        <div class="mini"><span class="mini-k">last APK</span><b id="mini-apk">—</b><p id="mini-apk-path">dist/</p></div>
+      </div>
+    </section>
+
+    <!-- BUILD -->
+    <section class="panel" id="p-build" role="tabpanel" aria-labelledby="t-build" hidden>
+      <div class="build-layout">
+        <div>
+          <div class="card">
+            <div class="head">
+              <div class="tile">⚡️</div>
+              <div><h2>What should I build from?</h2>
+              <p class="sub">The game's files never leave your machine, and the translated code is derived from them — that is why this runs here and not on the phone.</p></div>
+            </div>
+
+            <div class="choices" role="radiogroup" aria-label="Source">
+              <button class="choice" role="radio" aria-checked="true" data-mode="installer">
+                <b>GOG installer</b><span>setup_red_faction2…exe</span>
+              </button>
+              <button class="choice" role="radio" aria-checked="false" data-mode="folder">
+                <b>Game folder</b><span>holds rf2.exe</span>
+              </button>
+              <button class="choice" role="radio" aria-checked="false" data-mode="translated">
+                <b>Already translated</b><span>rebuild from build/gen</span>
+              </button>
+            </div>
+
+            <div class="field-row">
+              <input id="sourcePath" spellcheck="false" placeholder="Choose the GOG installer…">
+              <button class="btn ghost" id="browseBtn">Browse…</button>
+            </div>
+
+            <div class="switch-row">
+              <label class="switch"><input type="checkbox" id="skipDeps"><span></span> Skip SDL/FFmpeg build (already built)</label>
+            </div>
+
+            <button class="btn primary wide" id="buildBtn">Build APK</button>
+            <p class="hint" id="buildHint"></p>
+          </div>
+
+          <div class="card" id="result" hidden>
+            <div class="head">
+              <div class="tile">📦</div>
+              <div>
+                <h2 id="resultTitle">APK ready</h2>
+                <p class="sub" id="resultPath"></p>
+              </div>
+            </div>
+            <div class="row">
+              <button class="btn primary" id="resultInstall">Install on phone</button>
+              <button class="btn ghost" id="resultCopy">Copy path</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card steps-card">
+          <div class="head">
+            <div class="tile">🧭</div>
+            <div><h2>Progress</h2>
+            <p class="sub">One command runs these five; the log is in the dock below.</p></div>
+          </div>
+          <ol class="steps" id="steps">
+            <li data-step="0"><span>1</span><b>Check tools</b><em>NDK, SDK, JDK, cmake</em></li>
+            <li data-step="1"><span>2</span><b>Unpack</b><em>innoextract → work/gog</em></li>
+            <li data-step="2"><span>3</span><b>Translate</b><em>rf2.exe → C</em></li>
+            <li data-step="3"><span>4</span><b>Link</b><em>SDL, FFmpeg, libmain.so</em></li>
+            <li data-step="4"><span>5</span><b>Package</b><em>Gradle → APK</em></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- INSTALL -->
+    <section class="panel" id="p-install" role="tabpanel" aria-labelledby="t-install" hidden>
+      <div class="grid two">
+        <div class="card">
+          <div class="head">
+            <div class="tile">📱</div>
+            <div><h2>Phone</h2><p class="sub">USB debugging on, cable in, then accept the prompt on the phone.</p></div>
+          </div>
+          <div class="devices" id="devices"><span class="sub">no phone connected</span></div>
+          <div class="row">
+            <button class="btn primary" id="installBtn">Install the APK</button>
+            <button class="btn ghost" id="refreshBtn">Refresh</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="head">
+            <div class="tile">📂</div>
+            <div><h2>Game data</h2><p class="sub">Copied to <code>Android/data/com.rered.faction2/files/data/</code> — the app ships no game files.</p></div>
+          </div>
+          <div class="field-row">
+            <input id="dataPath" spellcheck="false" placeholder="Folder that holds rf2.exe…">
+            <button class="btn ghost" id="browseData">Browse…</button>
+          </div>
+          <button class="btn primary" id="pushBtn">Copy to phone</button>
+        </div>
+      </div>
+
+      <div class="card tight">
+        <p class="sub">After that: open Red Faction II on the phone. If it stops, the app shows the exit code and offers <b>Share log.txt</b> — the <b>Guide</b> tab explains each one.</p>
+      </div>
+    </section>
+
+    <!-- GUIDE -->
+    <section class="panel fill" id="p-guide" role="tabpanel" aria-labelledby="t-guide" hidden>
+      <iframe id="guide" title="Build guide" src="about:blank" data-src="/tutorial"></iframe>
+    </section>
+  </main>
+</div>
+
+<!-- activity dock -->
+<section class="dock" id="dock">
+  <header>
+    <button class="dock-toggle" id="dockToggle" aria-expanded="true"><i class="chev"></i> Activity</button>
+    <span class="pill small" id="jobPill">idle</span>
+    <span class="spacer"></span>
+    <button class="btn tiny ghost" id="clearLog">Clear</button>
+  </header>
+  <pre id="log" aria-live="polite"></pre>
+</section>
+
+<!-- file picker -->
+<dialog id="picker" class="picker">
+  <header>
+    <b id="pickerTitle">Choose</b>
+    <button class="btn tiny ghost" id="pickerClose">Close</button>
+  </header>
+  <div class="crumbs" id="crumbs"></div>
+  <div class="listing" id="listing"></div>
+  <footer>
+    <button class="btn ghost" id="pickerUp">Up</button>
+    <span class="spacer"></span>
+    <button class="btn ghost" id="pickerHere" hidden>Use this folder</button>
+  </footer>
+</dialog>
+
+<div class="toast" id="toast" role="status"></div>
+<script src="/app.js"></script>
+</body>
+</html>
