@@ -116,6 +116,12 @@ back button also sends Esc). Edit the `# bind` lines in `conf/rered.cfg` to
 change them. For the game's own Xbox pad support instead, set `RERED_PAD=0` and
 `RERED_JOY=1` there and choose it in the game's Options > Controls.
 
+The app's own screens — finding the game, ready to play, and a run that stopped:
+
+<img src="docs/screens/setup.png" width="540" alt="Game files needed">
+<img src="docs/screens/ready.png" width="540" alt="Ready to play">
+<img src="docs/screens/report.png" width="540" alt="Run report">
+
 A phone with no pad gets on-screen controls: two floating sticks (touch
 anywhere in the lower left to move, lower right to look) and buttons for fire,
 alt fire, run, jump, use, crouch, reload, weapon and grenade, with menu and

@@ -1,8 +1,8 @@
 # Debug APK
 
-`rered-faction2-0.1-arm64-debug.apk` — the app built from this tree: the data
-check, the on-screen controls, saves under `Android/data/`, and the run report
-with the log share button.
+`rered-faction2-0.2-arm64-debug.apk` — the app built from this tree: the shell
+screen (finding the game, ready to play, the run report with the log share
+button), the on-screen controls, and saves under `Android/data/`.
 
 **It contains no game code.** The translated `rf2.exe` is derived from the
 player's own copy, so it cannot live in this repository: installing this APK
@@ -18,7 +18,7 @@ JAVA_HOME=~/android/jdk scripts/build_android.sh work/setup_red_faction2_2.0.0.6
 Install (arm64 only, Android 7+):
 
 ```sh
-adb install -r rered-faction2-0.1-arm64-debug.apk
+adb install -r rered-faction2-0.2-arm64-debug.apk
 adb push data /sdcard/Android/data/com.rered.faction2/files/
 ```
 

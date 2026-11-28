@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The shell's palette: One UI-like surfaces, one accent pair. Dark values are
+     in values-night. -->
+<resources>
+    <color name="bg">#F1F2F8</color>
+    <color name="card">#FFFFFF</color>
+    <color name="ink">#0B0B11</color>
+    <color name="ink2">#62626E</color>
+    <color name="line">#E6E6EF</color>
+    <color name="accent">#2F6BFF</color>
+    <color name="accent2">#7A5CFF</color>
+    <color name="chip">#F1F2F8</color>
+    <color name="step_bg">#EDF1FF</color>
+    <color name="log_bg">#0E1116</color>
+    <color name="log_ink">#C7D0DE</color>
+    <color name="ripple">#262F6BFF</color>
+    <color name="ripple_dark">#33FFFFFF</color>
+</resources>

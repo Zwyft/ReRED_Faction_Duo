@@ -25,12 +25,14 @@ final class RunReport {
     };
 
     final String title;
-    final String body;
-    final String tail;          // the log lines in body, also shared as text
+    final String detail;        // what it means, without the log
+    final String body;          // detail + tail, for anything that shows one block
+    final String tail;          // the log lines, also shared as text
 
-    private RunReport(String title, String body, String tail) {
+    private RunReport(String title, String detail, String tail) {
         this.title = title;
-        this.body = body;
+        this.detail = detail;
+        this.body = detail + "\n\n" + tail;
         this.tail = tail;
     }
 
@@ -55,7 +57,7 @@ final class RunReport {
     }
 
     private static RunReport report(String title, String detail, String tail) {
-        return new RunReport(title, detail + "\n\n" + tail, tail);
+        return new RunReport(title, detail, tail);
     }
 
     /** What an early return from runtime/main.c means. */
